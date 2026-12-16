@@ -32,35 +32,61 @@ def test_recusa_wav_em_outro_formato(tmp_path):
 
 
 class ModeloFalso:
-    def __init__(self) -> None:
+    """Imita o faster-whisper: detecta `idioma` quando nenhum é pedido."""
+
+    def __init__(self, idioma="pt", chances=None) -> None:
         self.chamadas = 0
+        self.pedidos = []
+        self._idioma = idioma
+        self._chances = chances or [(idioma, 0.99)]
 
     def transcribe(self, audio, **opcoes):
         self.chamadas += 1
         self.opcoes = opcoes
+        self.pedidos.append(opcoes["language"])
 
         class Trecho:
             text = " Ignis, que horas são? "
 
-        return [Trecho()], None
+        class Info:
+            language = opcoes["language"] or self._idioma
+            all_language_probs = self._chances
+
+        return [Trecho()], Info()
 
 
-def transcritor_falso(monitor=None) -> tuple[TranscritorWhisper, ModeloFalso]:
+def transcritor_falso(
+    monitor=None, modelo=None
+) -> tuple[TranscritorWhisper, ModeloFalso]:
     transcritor = TranscritorWhisper.__new__(TranscritorWhisper)
-    modelo = ModeloFalso()
+    modelo = modelo or ModeloFalso()
     transcritor._modelo = modelo
     transcritor._monitor = monitor
     return transcritor, modelo
 
 
-def test_transcreve_em_portugues_com_a_dica_do_nome():
+def test_transcreve_com_a_dica_do_nome_e_detecta_o_idioma():
     transcritor, modelo = transcritor_falso()
     resultado = transcritor.transcrever(np.zeros(32000, np.float32))
     assert resultado.texto == "Ignis, que horas são?"
     assert resultado.duracao_do_audio == 2.0
     assert resultado.segundos >= 0
-    assert modelo.opcoes["language"] == "pt"
+    assert resultado.idioma == "pt"
+    assert modelo.opcoes["language"] is None
     assert modelo.opcoes["hotwords"] == "Ignis"
+
+
+def test_pedido_em_ingles_responde_em_ingles():
+    transcritor, _ = transcritor_falso(modelo=ModeloFalso("en"))
+    assert transcritor.transcrever(np.zeros(16000, np.float32)).idioma == "en"
+
+
+def test_outro_idioma_vira_o_mais_provavel_entre_portugues_e_ingles():
+    modelo = ModeloFalso("es", [("es", 0.6), ("en", 0.3), ("pt", 0.1)])
+    transcritor, _ = transcritor_falso(modelo=modelo)
+    resultado = transcritor.transcrever(np.zeros(16000, np.float32))
+    assert resultado.idioma == "en"
+    assert modelo.pedidos == [None, "en"]
 
 
 def test_com_a_gpu_ocupada_avisa_e_nao_transcreve():
@@ -80,7 +106,12 @@ def test_o_proprio_trabalho_nao_conta_como_uso():
     class Espiao:
         def transcribe(self, audio, **opcoes):
             monitor.registrar(LeituraDeGpu(uso=100, vram_livre_mib=2000))
-            return [], None
+
+            class Info:
+                language = "pt"
+                all_language_probs = [("pt", 1.0)]
+
+            return [], Info()
 
     transcritor._modelo = Espiao()
     transcritor.transcrever(np.zeros(16000, np.float32))
@@ -90,8 +121,10 @@ def test_o_proprio_trabalho_nao_conta_como_uso():
 def test_importar_o_cerebro_nao_carrega_o_whisper():
     codigo = (
         "import sys, ignis_cerebro, ignis_cerebro.conferencia, ignis_cerebro.gpu,"
-        " ignis_cerebro.modelos, ignis_cerebro.transcricao;"
-        "print(sorted({'faster_whisper', 'ctranslate2'} & set(sys.modules)))"
+        " ignis_cerebro.modelos, ignis_cerebro.transcricao, ignis_cerebro.voz,"
+        " ignis_cerebro.preparo;"
+        "pesadas = {'faster_whisper', 'ctranslate2', 'kokoro_onnx'};"
+        "print(sorted(pesadas & set(sys.modules)))"
     )
     saida = subprocess.run(
         [sys.executable, "-c", codigo], capture_output=True, text=True, check=True

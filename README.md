@@ -28,6 +28,7 @@ Assistente pessoal por voz que roda em casa. Ele ouve, decide e age nos meus apa
 | --- | --- | --- |
 | 🎙️ Conversa por voz | No PC e no celular Android. "Ignis Arise" acorda o Ignis com o PC bloqueado ou em repouso; em uso, basta chamá-lo de "Ignis" | v0 / v3 |
 | 🔐 Só a sua voz | Responde apenas à voz cadastrada | v0 |
+| 🌐 Bilíngue | Responde no idioma do pedido, português ou inglês | v0 |
 | 🖥️ Segundo plano | Inicia com o Windows, fica na bandeja e tem interface visual própria | futura |
 | 🛒 Lista de mercado | Adiciona e remove itens por voz e diz o que está faltando com mais urgência | v0 |
 | 💸 Contas a pagar | Lembra antes do vencimento e no dia | v0 |

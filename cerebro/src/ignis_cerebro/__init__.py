@@ -23,6 +23,13 @@ def main(argv: list[str] | None = None) -> int:
     gpu.add_argument(
         "--limite", type=float, default=60.0, help="Porcentagem (padrão: 60)."
     )
+    falar = comandos.add_parser(
+        "falar", help="Fala um texto com a voz do Ignis, frase por frase."
+    )
+    falar.add_argument("texto")
+    falar.add_argument("--idioma", choices=["pt", "en"], default="pt")
+    falar.add_argument("--voz", default="bm_daniel", help="Voz do Kokoro.")
+    falar.add_argument("--salvar", type=Path, help="Grava a fala neste WAV.")
     argumentos = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     logging.getLogger("faster_whisper").setLevel(logging.WARNING)
@@ -33,6 +40,10 @@ def main(argv: list[str] | None = None) -> int:
         return _transcrever(argumentos.arquivos)
     if argumentos.comando == "gpu":
         return _gpu(argumentos.limite)
+    if argumentos.comando == "falar":
+        return _falar(
+            argumentos.texto, argumentos.idioma, argumentos.voz, argumentos.salvar
+        )
     return 0
 
 
@@ -84,6 +95,7 @@ def _transcrever(arquivos: list[Path]) -> int:
             print(
                 f"{arquivo.name}: {resultado.duracao_do_audio:.1f} s de áudio "
                 f"em {1000 * resultado.segundos:.0f} ms\n"
+                f"  idioma: {resultado.idioma}\n"
                 f"  texto: {resultado.texto!r}\n  {conferencia}"
             )
     finally:
@@ -110,3 +122,56 @@ def _gpu(limite: float) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def _falar(texto: str, idioma: str, voz: str, salvar: Path | None) -> int:
+    import numpy as np
+
+    from ignis_cerebro.modelos import KOKORO, caminho, esta_baixado
+    from ignis_cerebro.voz import SintetizadorKokoro, falar_por_frases
+
+    if not esta_baixado(KOKORO):
+        logging.error("Modelo não baixado. Rode `uv run ignis-cerebro baixar-modelos`.")
+        return 1
+    try:
+        sintetizador = SintetizadorKokoro(caminho(KOKORO), voz=voz)
+    except ValueError as erro:
+        logging.error("%s", erro)
+        return 1
+
+    falas = []
+    for numero, fala in enumerate(falar_por_frases(sintetizador, texto, idioma), 1):
+        print(
+            f"frase {numero}: {fala.duracao:.1f} s de fala em "
+            f"{1000 * fala.segundos:.0f} ms | {fala.texto!r}"
+        )
+        falas.append(fala)
+    if not falas:
+        return 0
+    wav = wav_em_bytes(np.concatenate([fala.audio for fala in falas]), falas[0].taxa)
+    if salvar:
+        salvar.write_bytes(wav)
+        print(f"salvo em {salvar}")
+    if sys.platform == "win32":
+        import winsound
+
+        winsound.PlaySound(wav, winsound.SND_MEMORY)
+    elif not salvar:
+        print("Fora do Windows, use --salvar para ouvir o resultado.")
+    return 0
+
+
+def wav_em_bytes(audio, taxa: int) -> bytes:
+    """Áudio float32 entre -1 e 1 -> WAV mono de 16 bits, na memória."""
+    import io
+    import wave
+
+    import numpy as np
+
+    memoria = io.BytesIO()
+    with wave.open(memoria, "wb") as saida:
+        saida.setnchannels(1)
+        saida.setsampwidth(2)
+        saida.setframerate(taxa)
+        saida.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+    return memoria.getvalue()

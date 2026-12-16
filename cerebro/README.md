@@ -2,14 +2,14 @@
 
 O orquestrador do Ignis. Recebe a fala dos [clientes](../clientes/), decide o que fazer, chama as ferramentas dos [servidores MCP](../mcp/) e devolve a resposta falada.
 
-> 🚧 Em construção na H02. Por enquanto, só a transcrição.
+> 🚧 Em construção na H02. Por enquanto, a transcrição e a voz.
 
 ## O que mora aqui
 
 - **Ouvir:** transcrição da fala com o faster-whisper (Whisper large-v3-turbo) na GPU, seguida da conferência do chamado: o texto precisa ter "Ignis" nas primeiras palavras.
 - **Decidir:** agente LLM, que interpreta o pedido e escolhe uma ferramenta.
 - **Confirmar:** pedido de confirmação por voz antes de ações sensíveis.
-- **Falar:** síntese de voz com Kokoro TTS.
+- **Falar:** síntese de voz com o Kokoro, na CPU, com a voz `bm_daniel`, frase por frase. A resposta vem no idioma do pedido, português ou inglês.
 
 ## O que não mora aqui
 
@@ -19,7 +19,7 @@ O orquestrador do Ignis. Recebe a fala dos [clientes](../clientes/), decide o qu
 
 ## Primeiro uso
 
-O Whisper (1,6 GB) fica em `%LOCALAPPDATA%\Ignis\modelos` e é baixado uma vez, com conferência do SHA-256 de cada arquivo:
+O Whisper (1,6 GB) e o Kokoro (350 MB) ficam em `%LOCALAPPDATA%\Ignis\modelos` e é baixado uma vez, com conferência do SHA-256 de cada arquivo:
 
 ```powershell
 uv run ignis-cerebro baixar-modelos
@@ -34,6 +34,15 @@ uv run ignis-cerebro transcrever arquivo.wav
 ```
 
 Aceita os WAVs salvos por `ignis-pc escutar --depurar` e mostra o texto, o tempo e o resultado da conferência do chamado.
+
+## Testar a voz
+
+```powershell
+uv run ignis-cerebro falar "Você tem uma conta de R$ 145,90 que vence às 9h."
+uv run ignis-cerebro falar "At your command." --idioma en
+```
+
+Mostra o tempo de cada frase e toca a fala. `--salvar arquivo.wav` grava o resultado, e `--voz` troca a voz.
 
 ## GPU ocupada
 

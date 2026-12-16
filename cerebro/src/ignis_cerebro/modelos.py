@@ -26,21 +26,22 @@ class ErroDeModelo(Exception):
 @dataclass(frozen=True)
 class Modelo:
     nome: str
-    repositorio: str
-    """Repositório no Hugging Face."""
-    revisao: str
-    """Commit exato do repositório, para o modelo nunca mudar sem aviso."""
+    endereco: str
+    """De onde os arquivos vêm, sempre numa versão fixa: no Hugging Face, um
+    commit exato; no GitHub, uma release."""
     arquivos: dict[str, str]
     """Nome do arquivo -> SHA-256 esperado."""
 
     def url(self, arquivo: str) -> str:
-        return f"https://huggingface.co/{self.repositorio}/resolve/{self.revisao}/{arquivo}"
+        return f"{self.endereco}/{arquivo}"
 
 
 WHISPER_TURBO = Modelo(
     nome="whisper-large-v3-turbo",
-    repositorio="dropbox-dash/faster-whisper-large-v3-turbo",
-    revisao="0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+    endereco=(
+        "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/"
+        "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+    ),
     arquivos={
         "config.json": (
             "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e"
@@ -61,7 +62,24 @@ WHISPER_TURBO = Modelo(
 )
 """Whisper large-v3-turbo para o faster-whisper, licença MIT. 1,6 GB."""
 
-TODOS = (WHISPER_TURBO,)
+KOKORO = Modelo(
+    nome="kokoro-v1.0",
+    endereco=(
+        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1"
+    ),
+    arquivos={
+        "kokoro-v1.0.onnx": (
+            "beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a"
+        ),
+        "voices-v1.0.bin": (
+            "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
+        ),
+    },
+)
+"""Kokoro-82M (licença Apache 2.0) para o kokoro-onnx, com as 54 vozes. 350 MB.
+Os SHA-256 são os publicados pelo autor do kokoro-onnx na release."""
+
+TODOS = (WHISPER_TURBO, KOKORO)
 
 
 def pasta_do_ignis() -> Path:
