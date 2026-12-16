@@ -13,6 +13,7 @@ from typing import Protocol
 import numpy as np
 
 from ignis_cerebro.gpu import MonitorDeGpu
+from ignis_cerebro.preparo import Idioma
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +30,8 @@ class Transcricao:
     segundos: float
     """Quanto tempo a transcrição levou."""
     duracao_do_audio: float
+    idioma: Idioma = "pt"
+    """Em que idioma o pedido foi feito: a resposta vem no mesmo (D67)."""
 
 
 class Transcritor(Protocol):
@@ -53,6 +56,9 @@ class TranscritorWhisper:
     A dica "Ignis" faz o Whisper escrever o nome certo, o que a conferência do
     chamado precisa. O modelo é aquecido ao carregar, porque a primeira
     transcrição é bem mais lenta que as outras.
+
+    O idioma é detectado pelo próprio Whisper e restrito a português ou inglês.
+    A detecção custa uma passada a mais do modelo pelo áudio.
     """
 
     def __init__(
@@ -70,7 +76,7 @@ class TranscritorWhisper:
             str(pasta_do_modelo), device=dispositivo, compute_type=tipo
         )
         self._monitor = monitor
-        self._transcrever(np.zeros(TAXA, dtype=np.float32))
+        self._transcrever(np.zeros(TAXA, dtype=np.float32), "pt")
         log.info("Whisper pronto em %.1f s", time.perf_counter() - inicio)
 
     def transcrever(self, audio: np.ndarray) -> Transcricao:
@@ -81,27 +87,41 @@ class TranscritorWhisper:
             )
         inicio = time.perf_counter()
         if self._monitor is None:
-            texto = self._transcrever(audio)
+            texto, idioma = self._transcrever(audio)
         else:
             with self._monitor.trabalhando():
-                texto = self._transcrever(audio)
+                texto, idioma = self._transcrever(audio)
         return Transcricao(
             texto=texto,
             segundos=time.perf_counter() - inicio,
             duracao_do_audio=len(audio) / TAXA,
+            idioma=idioma,
         )
 
-    def _transcrever(self, audio: np.ndarray) -> str:
-        trechos, _ = self._modelo.transcribe(
+    def _transcrever(
+        self, audio: np.ndarray, idioma: Idioma | None = None
+    ) -> tuple[str, Idioma]:
+        trechos, info = self._modelo.transcribe(
             audio,
-            language="pt",
+            language=idioma,
             beam_size=1,
             hotwords="Ignis",
             condition_on_previous_text=False,
             without_timestamps=True,
             vad_filter=False,
         )
-        return " ".join(trecho.text.strip() for trecho in trechos).strip()
+        texto = " ".join(trecho.text.strip() for trecho in trechos).strip()
+        if idioma is not None:
+            return texto, idioma
+        if info.language in ("pt", "en"):
+            return texto, info.language
+        # Detectou outro idioma: escolhe o mais provável entre os dois e refaz.
+        chances = dict(info.all_language_probs or [])
+        escolhido: Idioma = (
+            "en" if chances.get("en", 0) > chances.get("pt", 0) else "pt"
+        )
+        log.info("Idioma %s detectado; transcrevendo como %s", info.language, escolhido)
+        return self._transcrever(audio, escolhido)
 
 
 def ler_wav(arquivo: Path) -> np.ndarray:

@@ -316,3 +316,17 @@ Nos pedidos que começaram com um chamado, o cérebro procura "Ignis" (ou as var
 **D65 · 2026-11-25 · Bibliotecas da NVIDIA num grupo `gpu`, fora do CI**
 As bibliotecas cuBLAS e cuDNN da NVIDIA ficam no grupo de dependências `gpu` da raiz, instalado por padrão pelo `uv sync`. O CI o desliga com `UV_NO_GROUP=gpu`, e os testes que precisam da GPU são pulados lá. O `pyproject.toml` da raiz declara os sistemas em que tudo precisa ser instalável: Windows x64 e Linux x64.
 *Motivo:* as bibliotecas passam de 1 GB e seriam baixadas a cada execução do CI. Sem declarar os sistemas, o uv escolheu uma versão do cuBLAS que só existe para Linux. Fica para a v1: no Linux (Raspberry Pi ou Docker), as bibliotecas da NVIDIA são encontradas de outro jeito.
+
+### T08: Integrar o Kokoro TTS com voz em PT-BR
+
+**D66 · 2026-11-25 · Voz `bm_daniel` do Kokoro**
+O Ignis fala com a voz `bm_daniel`, masculina e britânica, do Kokoro. Ela é configurável.
+*Motivo:* escolha do autor, depois de ouvir as 54 vozes do Kokoro. As três vozes brasileiras, as misturas de vozes e os efeitos para deixar a voz mais grave não agradaram. Uma voz original, comprada (ElevenLabs) ou criada a partir da voz do autor (KVoiceWalk), fica para depois.
+
+**D67 · 2026-11-25 · O Ignis responde no idioma do pedido**
+Pedidos em português são respondidos em português, e pedidos em inglês, em inglês. O Whisper detecta o idioma, restrito a português ou inglês. Se detectar outro, transcreve de novo no mais provável dos dois. A voz `bm_daniel` lê o inglês com sotaque britânico e o português com o sotaque dela.
+*Motivo:* escolha do autor, que é bilíngue. Num teste com voz sintética, a detecção acertou 12 de 12 pedidos, inclusive os em português que começam com o "Ignis" em inglês e respostas curtas como "sim" e "okay". O custo é uma passada a mais do Whisper pelo áudio: a transcrição subiu de cerca de 220 ms para 400 a 650 ms.
+
+**D68 · 2026-11-25 · Kokoro na CPU, frase por frase, com o texto preparado para a fala**
+A voz é gerada pelo kokoro-onnx com o modelo completo do Kokoro, na CPU. O modelo vem da release `model-files-v1.1` do kokoro-onnx, conferido pelos SHA-256 publicados pelo autor, e fica em `%LOCALAPPDATA%\Ignis\modelos`. A resposta é dividida em frases, e frases curtas demais se juntam à seguinte. Antes da síntese, o texto é preparado: valores em reais, horários como "14h30" e, em português, nomes como "Ignis" e "Spotify" são reescritos como devem soar. O comando `ignis-cerebro falar` fala um texto para testes.
+*Motivo:* na CPU, a GPU fica livre para o Whisper e para os jogos, e o Kokoro gerou a fala cerca de 5 vezes mais rápido do que ela dura. O modelo compactado (int8) foi 8 vezes mais lento. Frase por frase, a primeira fica pronta em 0,4 a 0,8 s, e não depois do texto inteiro. O espeak-ng, que converte o texto em sons, lia "R$" como "real dólar" e "14h30" como "quatorze agá trinta". Somando a transcrição e a primeira frase, a meta de 1 s (D58) já fica apertada antes do LLM; a T10 mede o tempo de cada etapa.

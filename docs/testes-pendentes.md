@@ -66,3 +66,11 @@ Resultado:
 - [ ] Ao trocar o headset, repetir o teste de "Ignis Arise" e "Igris Arise" (10 vezes cada) e a escuta do item 1 de longe, a 2 ou 3 metros (D47).
 
 Resultado:
+
+## 6. Voz com um jogo aberto
+
+O Kokoro usa todos os núcleos da CPU enquanto gera a fala.
+
+- [ ] Com um jogo aberto, rodar `uv run ignis-cerebro falar "Você tem duas contas esta semana. A de luz vence na quarta."` e notar se o jogo engasga. Se engasgar, o número de núcleos do Kokoro pode ser limitado (D68).
+
+Resultado:
